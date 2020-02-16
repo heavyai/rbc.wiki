@@ -48,3 +48,21 @@ Moreover, decorating the function `f` with `numba.jit` leads to successful type-
 See also [callback into Python form njit'ed code](https://numba.pydata.org/numba-doc/latest/user/withobjmode.html) that illustrates the case where the argument type information can be given by other means than jit-decoration.
 
 Next, we analyze how Numba type-interference works to fix resolving pure Python functions in "nopython"-mode. This is important for the [First-class functions support PR 4967](https://github.com/numba/numba/pull/4967).
+
+### Compilation of a jit-decorated function
+
+A jit-decorated function is a `Dispatcher` class instance with the following data:
+* `.py_func` attribute holding the pure Python function being jit-decorated,
+* `.overloads` attribute holding a mapping of signature argument types and compilation results,
+* `._compiler` attribute holding a `_FunctionCompiler` instance.
+(The actual implementation of `Dispatcher` class is technically more involved as it is inherited from a CPython extension type that implements a fast signature matching algorithm in C).
+
+Numba jit-compilation is realized by the call
+```
+Dispatcher.compile(<Numba argument types or Signature instance>) -> <compilation result>.entry_point
+```
+that implements the following algorithm:
+1. Set `args = tuple(<Numba argument types>)`, `return_type = <None or function Numba return type>`
+2. If `args` in `Dispatcher.overloads`, return the result.
+3. Otherwise compute `cres = Dispatcher._compiler.compile(args, return_type)`, store it in `Dispatcher.overloads`, and return the result.
+
