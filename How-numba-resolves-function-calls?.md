@@ -25,6 +25,16 @@ A Python function, say `foo`, can be Numba jit-compiled in three ways:
     numba.jit(foo).compile(<a tuple of foo argument Numba types>)
     ```
 
+[Numba
+types](https://numba.pydata.org/numba-doc/dev/reference/types.html)
+are defined in subpackage `numba.core.types` that provides various
+low-level types such as `int32`, `int64`, `float32`, etc.  To
+represent function signatures, Numba defines `Signature` class
+(defined in `numba/core/typing/templates.py`) to hold the return Numba
+type (attribute `return_type`), the arguments Numba types (attribute
+`args`), as well as `inspect.Signature` instance (attribute `.pysig`).
+
+
 ## Calling a Python function from Numba jit-decorated functions
 
 Consider the following example
@@ -49,7 +59,7 @@ See also [callback into Python form njit'ed code](https://numba.pydata.org/numba
 
 Next, we analyze how Numba type-interference works to fix resolving pure Python functions in "nopython"-mode. This is important for the [First-class functions support PR 4967](https://github.com/numba/numba/pull/4967).
 
-### Compilation of a jit-decorated function
+## Compilation of a jit-decorated function
 
 A jit-decorated function is a `Dispatcher` class instance with the following data:
 * `.py_func` attribute holding the pure Python function being jit-decorated,
@@ -59,10 +69,72 @@ A jit-decorated function is a `Dispatcher` class instance with the following dat
 
 Numba jit-compilation is realized by the call
 ```
-Dispatcher.compile(<Numba argument types or Signature instance>) -> <compilation result>.entry_point
+Dispatcher.compile(<argument Numba types or Signature instance>) -> <compilation result>.entry_point
 ```
 that implements the following algorithm:
-1. Set `args = tuple(<Numba argument types>)`, `return_type = <None or function Numba return type>`
-2. If `args` in `Dispatcher.overloads`, return the result.
-3. Otherwise compute `cres = Dispatcher._compiler.compile(args, return_type)`, store it in `Dispatcher.overloads`, and return the result.
+1. Set `args = tuple(<argument Numba types>)`, `return_type = <None or function return Numba type>`
+2. If `args` in `dispatcher.overloads`, return the result.
+3. Otherwise compute `cres = dispatcher._compiler.compile(args, return_type)`, store it in `dispatcher.overloads`, and return the result.
+
+Calling `_FunctionCompile.compile(args, return_type)` method boils down to 
+1. creating a `Compiler` instance (in `numba.core.compiler.compile_extra` function)
+2. getting the bytecode of the `dispatcher.py_func` as a `numba.core.bytecode.FunctionIdentity` instance (stored in `compiler.state.func_id`)
+3. decoding `compiler.state.func_id` bytecode representation to `numba.core.bytecode.ByteCode` instance (stored in `compiler.state.bc`, use `NUMBA_DUMP_BYTECODE=1` to see the result)
+4. construct a compilation pipeline to `numba.core.compiler_machinery.PassManager` instance that will store a sequence of passes that are described below.
+5. apply pipeline passes to `compiler.state` dictionary (in `numba.core.compiler.Compiler._compile_core` method). The compile result is stored in `compiler.state.rc` as `numba.core.compiler.CompileResult` instance that is also returned by `_FunctionCompile.compile` method.
+
+The `numba.core.compiler.Compiler.define_pipelines` constructs a sequence of passes that are applied to the `compiler.state` dictionary as follows:
+1. `TranslateByteCode` translates `compiler.state.bc` to `compiler.state.func_ir` containing the so-called Numba IR as a `numba.core.ir.FunctionIR` instance. Use `NUMBA_DUMB_CFG=1` to see the Control Flow Graph.
+2. `FixupArgs` checks that the function and signature have matching number of arguments.
+3. `IRProcessing` post-processes Numba IR (canonicalizes the CFG, emits `del` for variables, computes lifetime of variables, etc). Use `NUMBA_DUMP_IR=1` to see the Numba IR of the function.
+4. `WithLifting` extracts `with` constructs, compile the results, and return compilation result via `_EarlyPipelineCompletion` exception to `_FunctionCompile.compile`. If no `with` statements, continue.
+5. `RewriteSemanticConstants` rewrites values known to be constants. Set `DEBUG=2` in `numba.core.analysis.rewrite_semantic_constants` to see the resulting Numba IR.
+6. `DeadBranchPrune` prunes dead branches. Set `DEBUG=2` in `numba.core.analysis.dead_branch_prune` to see the resulting Numba IR.
+7. `GenericRewrites` applies before-inference rewrites (constant get/set items, constant raises, constant binop arguments, expand Macro lookups and calls)
+8. `InlineClosureLikes` inlines locally defined closures. Set `NUMBA_DEBUG_INLINE_CLOSURE=1` to see debug messages and `NUMBA_DUMP_IR=1` to see the resulting Numba IR.
+9. `MakeFunctionToJitFunction` converts `make_function` to njit-decorated function
+10. `InlineInlinables` inlines jit-decorated functions into the site of its call. Set `numba.core.untyped_passes.InlineInlinables._DEBUG = True` and `NUMBA_DEBUG_INLINE_CLOSURE=1` to see debug messages.
+11. `FindLiterallyCalls` handles `numba.literally` calls.
+12. `LiteralUnroll` handles `numba.literal_unroll` calls.
+13. `NopythonTypeInference` allows input array returns and rejects pure Python function returns in "nopython"-mode.
+14. `AnnotateTypes` sets `compiler.state.type_annotation` as `numba.core.annotations.type_annotations.TypeAnnotation` instances. Set `NUMBA_DUMP_ANNOTATION=1` or `NUMBA_DUMP_HTML=<path to html file>` to see annotations.
+15. `InlineOverloads` inline `numba.extending.overload` decorated functions. Set `numba.core.types_passes.InlineOverloads._DEBUG = True` to see debug messages.
+16. `PreParforPass` preprocesses for parfors.
+17. `NopythonRewrites` applies after-inference rewrites (array creation from list without creating a list, rewrite array expressions as ufunc-like calls)
+18. `ParforPass` convert data-parallel computations to parfors.
+19. `IRLegalization` check and legalize invalid IR
+20. `NoPythonBackend` generates LLVM IR, creates LLVM IR library
+21. `DumpParforDiagnostics`.
+
+Once a `Dispatcher` instance is compiled for a given set of
+signatures, one can disable any future compilations by calling
+`dispatcher.disable_compile()`.
+
+## Calling jit-decorated functions
+
+### ... when compilation is enabled
+
+When a jit-decorated function is applied to specific argument values
+(the call is implemented a `Dispatcher_call` in
+`numba/_dispatcher.c`), Numba finds a compilation result that matches
+exactly with the given arguments types (see `dispatcher_resolve` in
+`numba/_dispatcherimpl.cpp`). If exactly one match is found, it's
+entry point is called.  Otherwise, a new compilation is triggered for
+the given specialization (see `compile_and_invoke` in
+`numba/_dispatcher.c`) by calling `Dispatcher._compile_for_args(*args)
+-> <compilation result>.entry_point` method.
+
+### ... when compilation is disabled
+
+When a jit-decorated function is applied to specific argument values
+(the call is implemented a `Dispatcher_call` in
+`numba/_dispatcher.c`), Numba finds a compilation result that matches
+exactly with the given arguments types. If exactly one match is found,
+it's entry point is called.  If not match is found,
+`Dispatcher._search_new_conversions(*args) -> bool` method is called
+that installs new conversions if `can_convert` of argument types
+allows; finally, another dispatcher resolve is triggered if a new
+conversion is found. If still no match is found and "python"-mode is
+effective, then a call to pure Python function call will be made.
+Otherwise, `Dispatcher._explain_matching_error` is called.
 
