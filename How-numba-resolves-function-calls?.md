@@ -106,6 +106,25 @@ The `numba.core.compiler.Compiler.define_pipelines` constructs a sequence of pas
 20. `NoPythonBackend` generates LLVM IR, creates LLVM IR library
 21. `DumpParforDiagnostics`.
 
+The LLVM IR module of the compiled jit-decorated function contains two
+functions:
+
+1.  a low-level implementation of the jit-decorated function with a
+    signature
+    ```
+    <mangled function name>(<return value type>* retptr, <excinfo struct>** excinfo, <argument 0 type> arg0, ...) -> int32 status
+    ```
+2.  a cpython wrapper of the low-level implementation function that
+    takes Python objects as input, converts the Python input values to
+    low-level values, calls the low-level function, converts the
+    low-level return value to Python object, and returns it. The
+    cpython wrapper has a signature:
+    ```
+    <cpython prefix><mangled function name>(closure, args, kws) -> <return value>
+    ```
+    The cpython wrapper is built in
+    `numba.core.cpu.CPUContext.create_cpython_wrapper` method.
+
 Once a `Dispatcher` instance is compiled for a given set of
 signatures, one can disable any future compilations by calling
 `dispatcher.disable_compile()`.
@@ -119,10 +138,11 @@ When a jit-decorated function is applied to specific argument values
 `numba/_dispatcher.c`), Numba finds a compilation result that matches
 exactly with the given arguments types (see `dispatcher_resolve` in
 `numba/_dispatcherimpl.cpp`). If exactly one match is found, it's
-entry point is called.  Otherwise, a new compilation is triggered for
-the given specialization (see `compile_and_invoke` in
-`numba/_dispatcher.c`) by calling `Dispatcher._compile_for_args(*args)
--> <compilation result>.entry_point` method.
+entry point is called.  In the case of zero or multiple matches, a new
+compilation is triggered for the given specialization (see
+`compile_and_invoke` in `numba/_dispatcher.c`) by calling
+`Dispatcher._compile_for_args(*args) -> <compilation
+result>.entry_point` method.
 
 ### ... when compilation is disabled
 
@@ -137,4 +157,52 @@ allows; finally, another dispatcher resolve is triggered if a new
 conversion is found. If still no match is found and "python"-mode is
 effective, then a call to pure Python function call will be made.
 Otherwise, `Dispatcher._explain_matching_error` is called.
+
+# Numba jit-decorated functions as first-class functions
+
+
+Consider the following example
+```
+@numba.jit
+def foo(f, x):
+    return f(x)
+
+@numba.jit
+def a(x):
+    return x + 1
+```
+When making a call to `foo` with `a` as the first argument, the
+specializations of both functions will depend on the type of `foo`'s
+second argument: if `x` is an integer value, then
+```
+a:   int64(int64)
+foo: int64(int64(int64), int64)
+```
+If `x` is a float value, then
+```
+a:   float64(float64)
+foo: float64(float64(float64), float64)
+```
+Etc.
+
+Note that even if `a` contains a specialization for `int64(int64)`, it
+cannot be use if `x` is a `float`, because of the cast `int64(x)`
+would be inexact.  On the other hand, if `a` contains a specialization
+for `float64(float64)`, it could be used if `x` is a `int`. However,
+this would mean that the type of the result `foo(a, 2)` will depend on
+whether `foo(a, 2.5)` was called before (leading to `float64` return
+value) or not (leading to `int64` value). So, in the following we will
+require that the types of input arguments must match exactly with the
+corresponding types of jit-decorated function specializations when
+resolving the compiled result for given arguments.
+
+The above note means that when `a` is used as a first-type function
+argument to `foo`, its existing specializations can be used only when
+the types of the rest of `foo` arguments match exactly with the
+existing specializations of `foo`. If not exact match exists, `a`
+should be treated as a Numba jit-decorated function with no existing
+specializations (even when `a.overloads` is non-empty). To ensure that
+Numba type-interference will not use the existing specializations of
+`a`, it may be necessary to use `a_ = numba.jit(a.py_func)` in
+type-interference (and later do `a.overloads.update(a_.overloads)`).
 
