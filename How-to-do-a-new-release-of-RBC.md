@@ -1,5 +1,8 @@
 1. Clone the project using ssh instead of https
-2. create a new conda environment
+2. Create a new conda environment
+    - `mamba env create --file=~/git/Quansight/pearu-sandbox/conda-envs/rbc-dev.yaml --name=rbc-release`
+3. Move to the conda env `rbc-release`
+    - `conda activate rbc-release`
 3. Run the script `./utils/tag-version version-number`
 4. Go to github and create a new release for the latest release
 [https://github.com/xnd-project/rbc/tags](https://github.com/xnd-project/rbc/tags)
