@@ -1,0 +1,13 @@
+1. Clone the project using ssh instead of https
+2. create a new conda environment
+3. Run the script `./utils/tag-version version-number`
+4. Go to github and create a new release for the latest release
+[https://github.com/xnd-project/rbc/tags](https://github.com/xnd-project/rbc/tags)
+5. Run the script `./utils/update-conda-pkg version-number`
+6. Go to conda-forge and open a pull request there. i.e.:
+[https://github.com/conda-forge/rbc-feedstock/pull/14](https://github.com/conda-forge/rbc-feedstock/pull/14)
+7. Run the script `./utils/pypi-release.sh version-number` to update the package to pypi.
+Note that you cannot do this more than once since pypi doesn't allow override package. 
+
+NOTE FOR THE FUTURE:
+Test stuff using pypi test server before uploading it to pypi oficial package.
