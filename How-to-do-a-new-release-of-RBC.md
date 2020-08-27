@@ -18,7 +18,10 @@
 6. Go to conda-forge and open a pull request there. i.e.:
 [https://github.com/conda-forge/rbc-feedstock/pull/14](https://github.com/conda-forge/rbc-feedstock/pull/14)
 
-7. Run the script to release RBC to pypi
+7. Run the script to release RBC to pypi. Upload it to testPypi first just to make sure everything is working
+    - `./utils/pypi-release-test.sh version-number` to update the package to testPypi.
+
+8. **If** everything is working just fine, upload it to Pypi:
     - `./utils/pypi-release.sh version-number` to update the package to pypi.
 
 Note that you cannot do the release of RBC more than once to pypi since it doesn't allow one to override packages. 
