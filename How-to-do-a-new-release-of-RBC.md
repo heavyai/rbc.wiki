@@ -1,4 +1,5 @@
 1. Clone the project using ssh instead of https
+    - `git clone git@github.com:xnd-project/rbc.git`
 
 2. Create a new conda environment
     - `mamba env create --file=~/git/Quansight/pearu-sandbox/conda-envs/rbc-dev.yaml --name=rbc-release`
