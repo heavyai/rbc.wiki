@@ -84,3 +84,4 @@ TODO: 1:1 UDTFs - support UDF semantics for UDTFs
 - In-place column support
 - Target the [Python Array API standard](https://data-apis.github.io/array-api/latest/API_specification/index.html)
 - Document new features in notebook format
+- Calling functions of third-party libraries from Runtime UDF/UDTFs
