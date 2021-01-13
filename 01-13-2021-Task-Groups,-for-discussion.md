@@ -63,8 +63,10 @@ TODO: 1:1 UDTFs - support UDF semantics for UDTFs
 
 ## Other
 
-- Bounds checking
+- Bounds checking (static or at runtime)
 - Columns of arrays, bytes, ...
 - User permissions on defining/using UDF/UDTFs
 - Multi-fragment input support
 - In-place column support
+- Target the [Python Array API standard](https://data-apis.github.io/array-api/latest/API_specification/index.html)
+- Document new features in notebook format
