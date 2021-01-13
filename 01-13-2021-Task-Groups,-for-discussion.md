@@ -41,7 +41,21 @@ TODO: extend the above with a nicer UX so that one could have `select out0, out1
 
 ## Variable input column support, Matrix
 
-Required for modeling ML workflows
+Required for modeling ML workflows.
+
+An idea:
+```
+@omnisci('int32(Columns<double>, OutputColumn<double>)')  # notice plural `Columns`
+def rowwisesum(x, y):
+    for i in range(x.shape(0)):
+        y[i] = 0
+        for j in range(x.shape(1)):
+            y[i] += x[j][i]
+    return x.shape(0)
+
+# SQL query: select out0 from table(rowwisesum(cursor(select * from mytable)))
+```
+where the number of columns in mytable is arbitrary.
 
 ## UDTF execution on GPU does not use parallelism
 
