@@ -3,7 +3,7 @@
 1. Clone the project using ssh instead of https:
     - `git clone git@github.com:xnd-project/rbc.git`
 
-2. Create a new conda environment:
+2. Create a new conda environment (you may use conda instead of mamba):
     - `mamba env create --file=~/git/Quansight/pearu-sandbox/conda-envs/rbc-dev.yaml --name=rbc-release`
 
 3. Move to the conda env `rbc-release`:
@@ -20,7 +20,7 @@ Tagging a version number also sets a new rbc version string `rbc.__version__`.
 ### How to create a new release of RBC on conda-forge
 
 - Run the script `update-conda-pkg` to release RBC to conda:
-    - `./utils/update-conda-pkg version-number`
+    - `bash ./utils/update-conda-pkg version-number`
 
 - Go to conda-forge and open a pull request there. See
 [https://github.com/conda-forge/rbc-feedstock/pull/14](https://github.com/conda-forge/rbc-feedstock/pull/14) for an example.
