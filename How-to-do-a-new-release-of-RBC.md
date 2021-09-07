@@ -24,3 +24,5 @@ Tagging a version number also sets a new rbc version string `rbc.__version__`.
 
 - Go to conda-forge and open a pull request there. See
 [https://github.com/conda-forge/rbc-feedstock/pull/14](https://github.com/conda-forge/rbc-feedstock/pull/14) for an example.
+
+- If you're unsure of which commands to use to restart the CI for instance, see https://conda-forge.org/docs/maintainer/infrastructure.html
