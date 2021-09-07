@@ -10,7 +10,8 @@
     - `conda activate rbc-release`
 
 4. Run the script to run all rbc tests (omnisci related tests are skipped if its server is not available) and tag a new version number:
-    - `./utils/tag-version version-number`
+    - `cd rbc`
+    - `bash ./utils/tag-version.sh version-number`
 
 This event will trigger a couple of github actions that will release RBC automatically to PyPI and conda-forge.
 
