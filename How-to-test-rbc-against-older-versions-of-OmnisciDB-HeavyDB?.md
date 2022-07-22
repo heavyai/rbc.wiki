@@ -2,6 +2,8 @@
 ### Setup conda environments
 
 ```
+conda create -y -n heavydb550_cuda heavydb=6.0.0=*_cuda
+
 conda create -n omniscidb550_cuda omniscidb=5.5.0=*_cuda
 conda create -n omniscidb550_cpu omniscidb=5.5.0=*_cpu
 conda create -n omniscidb541_cuda omniscidb=5.4.1=*_cuda
@@ -10,7 +12,17 @@ conda create -n omniscidb522_cuda omniscidb=5.2.2=*_cuda
 conda create -n omniscidb522_cpu omniscidb=5.2.2=*_cpu
 ```
 
-### Run OmnisciDB server
+### Run HeavyDB server
+
+```
+cd test
+conda activate heavydb600_cuda
+rm -rf heavydb_data; mkdir heavydb_data; initheavy heavydb_data
+heavydb --data heavydb_data --enable-dev-table-functions --enable-udf-registration-for-all-users
+conda deactivate
+```
+
+### Run OmnisciDB server [TO BE DEPRECATED]
 
 ```
 conda activate omniscidb550_cpu
